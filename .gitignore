@@ -14,3 +14,10 @@ dist/
 
 # wrangler.jsonc 保留在仓库中：Deploy to Cloudflare 按钮需要读取它来自动创建 D1 并回填 ID。
 # 该文件只含占位符，不含任何真实账号 / 数据库 ID。
+
+# Telethon 中继器凭据（含手机号与登录 session，绝不能提交）
+relay/config.json
+relay/session*
+relay/*.session
+__pycache__/
+*.pyc
