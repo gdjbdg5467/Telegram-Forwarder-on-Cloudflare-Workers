@@ -6,11 +6,13 @@
 
 > 按需求**移除了 RSS 订阅 / RSS 输出、多平台推送、AI 内容处理（翻译/总结/去重）**，只保留 Telegram 内部转发；AI 垃圾检测保留并改为使用 Cloudflare Workers AI。
 
+> ✅ **当前生产方案：Worker 预览页轮询**（Cron 每分钟抓取公开频道预览页），零权限、纯 Cloudflare、约 1 分钟延迟。源频道不需要加 Bot；文本/链接/图片/视频可完整转发，APK 仅在正文带公开下载直链时可重传，否则明确标注「附件未随转发」。详见下方「源频道零权限转发」章节。
+
 > 💡 **要让源频道零权限 + APK 等文件完整直达**：见 [`relay/`](relay/README.md) —— 用 API_ID / API_HASH 登录用户账号（复刻原项目 Telethon 机制），服务端 `forward_messages` 直达，源频道不用加 Bot。
 >
 > ☁️ **想连中继器也全部跑在 Cloudflare 上**：见 [`cf-container/`](cf-container/README.md)（Cloudflare Containers + Durable Object 保活）。注意 **Containers 仅 Workers Paid 计划可用**；普通 Worker 因运行时模型限制跑不了 Telethon 的 MTProto 长连接。
 >
-> 🆓 **不升级付费、也不要常开机器**：见 [`relay/ACTIONS.md`](relay/ACTIONS.md) —— GitHub Actions 定时跑一次性 Telethon 任务，文件完整直达、全云端免费，代价是约 5 分钟延迟。登录态放 GitHub Secrets，进度存 Cloudflare D1。
+> 🆓 **备选（当前未启用）**：[`relay/ACTIONS.md`](relay/ACTIONS.md) 的 GitHub Actions 一次性 Telethon 任务，全云端免费、文件完整直达，但 schedule 最细 5 分钟且高峰排队（实际 5–15 分钟），延迟不可接受，已停用并改用预览页轮询。workflow 与文档保留作备选。
 
 ## 🚀 一键安装到 Cloudflare
 

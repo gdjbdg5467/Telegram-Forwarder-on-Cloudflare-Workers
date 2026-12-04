@@ -1,4 +1,9 @@
-# 全云端、免费、无常开机器：GitHub Actions 中继
+# 备选方案（当前未启用）：GitHub Actions 中继
+
+> ⚠️ **当前生产环境使用 Worker 预览页轮询**（约 1 分钟延迟，纯 Cloudflare）。
+> 本方案因 GitHub schedule 最细 5 分钟、高峰期排队实际 5–15 分钟，延迟不可接受，
+> 已停用：workflow 的 `schedule` 已注释、Actions 页面已手动禁用、Secrets/Variables 已删除。
+> 以下内容保留作备选，需要时按步骤重新启用。
 
 **目标**：源频道零权限 + APK/图片/视频文件完整直达，全部跑在云端，
 不升级 Cloudflare 付费计划，也不需要本机或 VPS 常开进程。

@@ -1,12 +1,12 @@
-name: Telegram Relay (user account, full file forwarding)
+name: Telegram Relay (DISABLED - using Worker preview polling)
 
-# 全云端、免费、无需常开机器：
-# GitHub 托管 runner 定时跑一次性 Telethon 任务，登录态与进度分别存
-# GitHub Secrets 和 Cloudflare D1，源频道不需要加 Bot。
+# ⚠️ 当前未启用：生产环境使用 Worker 预览页轮询（约 1 分钟延迟，纯 Cloudflare）。
+# 本 workflow 仅作为备选方案保留，schedule 已注释；如需恢复，取消注释并在
+# Actions 页面重新启用 workflow，同时按 relay/ACTIONS.md 重配 Secrets。
+# 原因：GitHub schedule 最细 5 分钟且高峰排队（实际 5–15 分钟），延迟不可接受。
 on:
-  schedule:
-    # GitHub Actions schedule 最细粒度 5 分钟；公开仓库免费额度充足
-    - cron: "*/5 * * * *"
+  # schedule:
+  #   - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       bootstrap:
