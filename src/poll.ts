@@ -49,7 +49,7 @@ export interface PollReport {
 }
 
 interface Upload {
-  field: "photo" | "document";
+  field: "photo" | "document" | "video";
   bytes: Uint8Array;
   filename: string;
   mime: string;
@@ -198,7 +198,7 @@ async function deliverPost(
   });
 
   let upload: Upload | undefined;
-  let mediaMethod: "sendPhoto" | "sendDocument" | null = null;
+  let mediaMethod: "sendPhoto" | "sendDocument" | "sendVideo" | null = null;
   if (!mediaBlocked) {
     const downloadUrl = doc ? pickDownloadUrl(post.links) : null;
     if (downloadUrl && doc) {
@@ -213,6 +213,15 @@ async function deliverPost(
         mediaMethod = "sendDocument";
       } catch (error) {
         console.warn("poll: document download failed, fallback to text", error);
+      }
+    }
+    if (!upload && post.videoUrl) {
+      try {
+        const bytes = await download(post.videoUrl, Math.min(maxBytes, 20 * MB));
+        upload = { field: "video", bytes, filename: "video.mp4", mime: "video/mp4" };
+        mediaMethod = "sendVideo";
+      } catch (error) {
+        console.warn("poll: video download failed (token may have expired), fallback to text", error);
       }
     }
     if (!upload && post.photoUrl) {

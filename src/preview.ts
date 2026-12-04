@@ -15,6 +15,8 @@ export interface PreviewPost {
   links: string[];
   /** 图片 CDN 直链，可直接下载后重新上传 */
   photoUrl: string | null;
+  /** 视频 CDN 直链（带时效 token，需抓取后尽快使用） */
+  videoUrl: string | null;
   /** 附件名与预览页给出的大小 */
   document: { name: string; sizeText: string; sizeBytes: number } | null;
   /** 原帖链接 */
@@ -83,6 +85,17 @@ function extractPhotoUrl(block: string): string | null {
   return null;
 }
 
+/** 预览页视频直链带 token 且有时效，只在本次抓取周期内有效 */
+function extractVideoUrl(block: string): string | null {
+  for (const match of block.matchAll(/<video[^>]*\bsrc="([^"]+)"/g)) {
+    let url = decodeEntities(match[1]).trim();
+    if (!/^https?:\/\//.test(url)) continue;
+    if (!/cdn\d*\.telesco\.pe|cdn-telegram/i.test(url)) continue;
+    return url;
+  }
+  return null;
+}
+
 function extractLinks(block: string): string[] {
   return [...block.matchAll(/href="(https?:\/\/[^"]+)"/g)]
     .map((m) => decodeEntities(m[1]))
@@ -113,6 +126,7 @@ export function parsePreviewPage(html: string, username: string): PreviewPost[] 
       text: htmlToText(textHtml),
       links,
       photoUrl: extractPhotoUrl(block),
+      videoUrl: extractVideoUrl(block),
       document: docTitle
         ? {
             name: decodeEntities(docTitle).trim(),

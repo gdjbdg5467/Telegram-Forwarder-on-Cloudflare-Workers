@@ -180,4 +180,10 @@ assert(rawNoLink.includes("附件未随转发") && !rawNoLink.includes("📎 Dou
 const withLinkPost = { ...noLinkPost, links: ["https://github.com/x/y/releases/download/v1/app.apk"] };
 assert(buildRawText(withLinkPost).includes("📎 DouAi-0.2.71-release.apk (5.7 MB)"), "document with download link keeps attachment label");
 
+// 预览页视频直链解析（带时效 token）
+const videoHtml = '<div class="tgme_widget_message_wrap"><div data-post="example_source/46" datetime="2026-12-04T11:00:00+00:00"><video src="https://cdn5.telesco.pe/file/video.mp4?token=abc123" controls></video><div class="tgme_widget_message_text">video post</div></div></div>';
+const videoPosts = parsePreviewPage(videoHtml, "example_source");
+assert(videoPosts.length === 1 && videoPosts[0].videoUrl === "https://cdn5.telesco.pe/file/video.mp4?token=abc123", "preview page extracts video CDN url with token");
+assert(videoPosts[0].photoUrl === null && videoPosts[0].document === null, "video post has no photo/document");
+
 console.log("ALL SANITY CHECKS PASSED");
