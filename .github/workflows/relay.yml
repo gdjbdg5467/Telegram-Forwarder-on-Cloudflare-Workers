@@ -1,0 +1,45 @@
+name: Telegram Relay (user account, full file forwarding)
+
+# 全云端、免费、无需常开机器：
+# GitHub 托管 runner 定时跑一次性 Telethon 任务，登录态与进度分别存
+# GitHub Secrets 和 Cloudflare D1，源频道不需要加 Bot。
+on:
+  schedule:
+    # GitHub Actions schedule 最细粒度 5 分钟；公开仓库免费额度充足
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      bootstrap:
+        description: "只建立基线、不补发历史（首次运行选 true）"
+        required: false
+        default: "false"
+
+# 避免上一轮没跑完时并发重复投递
+concurrency:
+  group: telegram-relay
+  cancel-in-progress: false
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install telethon
+        run: pip install telethon==1.46.0
+
+      - name: Run one-shot relay
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TG_SESSION: ${{ secrets.TG_SESSION }}
+          TG_RELAY_CONFIG: ${{ vars.TG_RELAY_CONFIG }}
+          RELAY_STATE_URL: ${{ vars.RELAY_STATE_URL }}
+          RELAY_STATE_TOKEN: ${{ secrets.RELAY_STATE_TOKEN }}
+          RELAY_BOOTSTRAP: ${{ github.event.inputs.bootstrap || 'false' }}
+        run: python relay/relay_once.py

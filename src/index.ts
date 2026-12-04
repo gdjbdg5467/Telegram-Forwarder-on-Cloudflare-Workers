@@ -9,7 +9,7 @@ import {
   matchAdKeywords,
 } from "./ai";
 import { createBot } from "./bot";
-import { ensureSchema } from "./db";
+import { ensureSchema, getSetting, setSetting } from "./db";
 import { pollOnce, rewindPollBaselines } from "./poll";
 import type { Env } from "./types";
 
@@ -84,6 +84,37 @@ app.get("/poll", async (c) => {
   const rewound = replay > 0 ? await rewindPollBaselines(c.env, replay) : 0;
   const report = await pollOnce(c.env);
   return c.json({ rewound, ...report });
+});
+
+/**
+ * GitHub Actions 中继器用：把「每个源频道已处理到的消息 ID」存进 D1，
+ * 这样托管 runner 每次都是全新环境，也能接着上次的进度继续转发。
+ *
+ * GET  /relay/state?token=...&source=<id>  → { last_id }
+ * POST /relay/state?token=...  body { source, last_id }
+ */
+app.get("/relay/state", async (c) => {
+  if (!c.env.BOT_SECRET || c.req.query("token") !== c.env.BOT_SECRET) {
+    return c.text("Unauthorized", 401);
+  }
+  await ensureSchema(c.env.DB);
+  const source = c.req.query("source") ?? "";
+  if (!source) return c.json({ error: "missing source" }, 400);
+  const value = await getSetting(c.env.DB, `relay:last:${source}`);
+  return c.json({ source, last_id: Number(value ?? 0) || 0 });
+});
+
+app.post("/relay/state", async (c) => {
+  if (!c.env.BOT_SECRET || c.req.query("token") !== c.env.BOT_SECRET) {
+    return c.text("Unauthorized", 401);
+  }
+  await ensureSchema(c.env.DB);
+  const body = (await c.req.json().catch(() => ({}))) as { source?: string; last_id?: number };
+  if (!body.source || !Number.isFinite(Number(body.last_id))) {
+    return c.json({ error: "need source and last_id" }, 400);
+  }
+  await setSetting(c.env.DB, `relay:last:${body.source}`, String(Number(body.last_id)));
+  return c.json({ ok: true, source: body.source, last_id: Number(body.last_id) });
 });
 
 app.post("/webhook", async (c) => {
