@@ -12,6 +12,7 @@ import {
 import { checkKeywords, checkMedia, checkRegex } from "./src/filters";
 import { detectMedia } from "./src/media";
 import { decodeEntities, htmlToText, parsePreviewPage, parseSize, pickDownloadUrl } from "./src/preview";
+import { buildRawText } from "./src/poll";
 import { transformText, fillTemplate } from "./src/transform";
 import {
   defaultConfig,
@@ -171,5 +172,12 @@ assert(["频道推荐", "互推"].includes(matchAdKeywords("互 推｜频道 推
 assert(matchAdKeywords("#MultiRoute 模块：io.github.linoleic.multiroute 简介：per-app network change", [...DEFAULT_AD_KEYWORDS]) === null, "normal module recommendation not blocked");
 assert(matchAdKeywords("Epic 限免：Strange Antiquities 免费领，简介、下载安装", [...DEFAULT_AD_KEYWORDS]) === null, "normal software share with free/download words passes");
 assert(buildAdSystemPrompt([...DEFAULT_AD_KEYWORDS]).includes("必须放行") && buildAdSystemPrompt([...DEFAULT_AD_KEYWORDS]).includes("软件"), "ad prompt explicitly protects software recommendations");
+
+// 无公开下载直链时，不伪装成已转发附件
+const noLinkPost = { id: 43, date: "2026-12-04T10:30:00+00:00", text: "#DouAi v0.2.71", links: ["https://github.com/twyora/DouyinEnhancer"], photoUrl: null, document: { name: "DouAi-0.2.71-release.apk", sizeText: "5.7 MB", sizeBytes: Math.round(5.7 * 1024 * 1024) }, url: "https://t.me/example_source/43" };
+const rawNoLink = buildRawText(noLinkPost);
+assert(rawNoLink.includes("附件未随转发") && !rawNoLink.includes("📎 DouAi-0.2.71-release.apk (5.7 MB)"), "document without download link is clearly labeled");
+const withLinkPost = { ...noLinkPost, links: ["https://github.com/x/y/releases/download/v1/app.apk"] };
+assert(buildRawText(withLinkPost).includes("📎 DouAi-0.2.71-release.apk (5.7 MB)"), "document with download link keeps attachment label");
 
 console.log("ALL SANITY CHECKS PASSED");

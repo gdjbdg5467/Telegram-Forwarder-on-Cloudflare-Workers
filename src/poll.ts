@@ -106,11 +106,17 @@ async function download(url: string, maxBytes: number): Promise<Uint8Array> {
 /** 组合成用于关键词 / 正则 / AI 判定的完整文本 */
 export function buildRawText(post: PreviewPost): string {
   const lines: string[] = [];
+  const downloadUrl = pickDownloadUrl(post.links);
   if (post.document) {
-    lines.push(`📎 ${post.document.name}${post.document.sizeText ? ` (${post.document.sizeText})` : ""}`);
+    const suffix = post.document.sizeText ? ` (${post.document.sizeText})` : "";
+    // 没有可靠下载直链时明确标注，避免把「文件名文本」误认为已转发附件
+    lines.push(
+      downloadUrl
+        ? `📎 ${post.document.name}${suffix}`
+        : `📎 附件未随转发：${post.document.name}${suffix}（无公开下载直链，点原帖获取）`,
+    );
   }
   if (post.text) lines.push(post.text);
-  const downloadUrl = pickDownloadUrl(post.links);
   if (downloadUrl) lines.push(`⬇️ ${downloadUrl}`);
   const otherLinks = post.links.filter((link) => link !== downloadUrl).slice(0, 2);
   for (const link of otherLinks) lines.push(`🔗 ${link}`);
