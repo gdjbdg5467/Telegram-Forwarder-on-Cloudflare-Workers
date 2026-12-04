@@ -169,7 +169,9 @@ def resolve(value):
 
 
 async def forward(client, source, message, targets, mode, keywords, block_spam):
-    text = message.message or message.caption or ""
+    if not hasattr(message, "message"):
+        return
+    text = message.message or getattr(message, "caption", None) or ""
     hit = is_ad(text, keywords)
     if hit and block_spam:
         log.info("拦截广告词「%s」", hit)

@@ -106,7 +106,9 @@ async def login(cfg):
 
 def message_text(event):
     msg = event.message
-    return (msg.message or msg.caption or "")
+    if not hasattr(msg, "message"):
+        return ""
+    return (msg.message or getattr(msg, "caption", None) or "")
 
 
 async def forward_one(client, source_event, target, mode):

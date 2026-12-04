@@ -143,7 +143,10 @@ async def main():
 
         sent = 0
         for msg in pending:
-            text = msg.message or msg.caption or ""
+            # 服务消息（成员加入、频道改名等）没有 text/caption，也不该转发
+            if not hasattr(msg, "message"):
+                continue
+            text = msg.message or getattr(msg, "caption", None) or ""
             hit = is_ad(text, keywords)
             if hit and block_spam:
                 print(f"  [{sid}/{msg.id}] blocked ad keyword: {hit}")

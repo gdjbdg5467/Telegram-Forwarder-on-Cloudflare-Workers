@@ -9,6 +9,8 @@
 > 💡 **要让源频道零权限 + APK 等文件完整直达**：见 [`relay/`](relay/README.md) —— 用 API_ID / API_HASH 登录用户账号（复刻原项目 Telethon 机制），服务端 `forward_messages` 直达，源频道不用加 Bot。
 >
 > ☁️ **想连中继器也全部跑在 Cloudflare 上**：见 [`cf-container/`](cf-container/README.md)（Cloudflare Containers + Durable Object 保活）。注意 **Containers 仅 Workers Paid 计划可用**；普通 Worker 因运行时模型限制跑不了 Telethon 的 MTProto 长连接。
+>
+> 🆓 **不升级付费、也不要常开机器**：见 [`relay/ACTIONS.md`](relay/ACTIONS.md) —— GitHub Actions 定时跑一次性 Telethon 任务，文件完整直达、全云端免费，代价是约 5 分钟延迟。登录态放 GitHub Secrets，进度存 Cloudflare D1。
 
 ## 🚀 一键安装到 Cloudflare
 
