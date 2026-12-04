@@ -36,7 +36,7 @@ BOT_TOKEN=你的BotToken ADMIN_UID=你的TelegramID npm run setup
 | 管理员 | `ADMIN_UID = <YOUR_TELEGRAM_ID>`（已绑定，`/claim` 自动失效） |
 | Webhook | 已注册 → `https://<worker-name>.<subdomain>.workers.dev/webhook`，`allowed_updates = message / channel_post / callback_query` |
 | Bot 命令菜单 | 已通过 `setMyCommands` 注册 54 条命令（含 `/diag`、`/poll`、`/sync`） |
-| 当前规则 | `#4 梦鱼资源 → 安卓软件模块`（源 `-1003996233505` @mengyyuuu）、`#5 Lsposed Modules Updates Tracker → 安卓软件模块`（源 `-1001612264369`）、`#6 梦鱼网盘资源 → Bot + 安卓软件模块`（源 `-1002399486129` @tgbokee，目标 `<YOUR_TELEGRAM_ID>` + `<TARGET_CHANNEL_ID>`）。均为无关键词、20MB 媒体闸门、AI 检测开启 |
+| 当前规则 | `#4 示例资源频道 → 示例目标频道`（源 `-1001234567891` @example_source）、`#5 示例模块更新频道 → 示例目标频道`（源 `-1001234567893`）、`#6 示例网盘资源频道 → Bot + 示例目标频道`（源 `-1001234567894` @example_cloud，目标 `<YOUR_TELEGRAM_ID>` + `<TARGET_CHANNEL_ID>`）。均为无关键词、20MB 媒体闸门、AI 检测开启 |
 | 源频道权限 | **三个源频道 Bot 都不是成员**（`sendChatAction` 返回 `bot is not a member`），全部改走「公开预览页轮询」通道，无需给源频道加 Bot；详见下方「源频道零权限转发」 |
 | Cron / 轮询 | `triggers.crons = ["* * * * *"]` 每分钟抓取公开频道预览页；首次只建立基线不补发历史。`GET /poll?token=<BOT_SECRET>` 可手动同步，`?replay=1` 回退基线复测 |
 | 当前 Worker 版本 | `95abf0d4-6210-4ed1-973c-52d60e3c835f` |
@@ -73,7 +73,7 @@ BOT_TOKEN=你的BotToken ADMIN_UID=你的TelegramID npm run setup
 | Worker 运行日志 | 无 `Delivery failed` / `BotError` / 实体解析错误 |
 
 > ⚠️ **必须处理隐私模式**：该 Bot 的 `can_read_all_group_messages = false`。在普通群里它只能收到斜杠命令、回复和 @提及，**收不到普通群消息**，转发不会触发。二选一：
-> 1. 把 Bot 设为群/频道**管理员**（推荐，频道必须这么做；@tgbokee 已确认为 administrator）；
+> 1. 把 Bot 设为群/频道**管理员**（推荐，频道必须这么做；@example_cloud 已确认为 administrator）；
 > 2. 到 @BotFather 执行 `/setprivacy` → 选择 @<YOUR_BOT_USERNAME> → `Disable`，然后把 Bot 移出群再重新拉入才会生效。
 
 ### ✅ 源频道零权限转发（公开预览页轮询，18:10 新增）
@@ -93,8 +93,8 @@ BOT_TOKEN=你的BotToken ADMIN_UID=你的TelegramID npm run setup
 
 | 用例 | 结果 |
 |---|---|
-| `@mengyyuuu/37`（4.9 MB APK） | 自动转发到目标频道 `lspmousd/1199`，APK 从 GitHub Release 直链下载后 `sendDocument` 完整重传 ✅ |
-| `@lsposed_Modules_Updates_Trackers/11891`（36.4 MB APK） | 被 20MB 闸门拦截，报告 `媒体被过滤: ... (36.4 MB)`，未投递 ✅ |
+| `@example_source/37`（4.9 MB APK） | 自动转发到目标频道 `example_target/1199`，APK 从 GitHub Release 直链下载后 `sendDocument` 完整重传 ✅ |
+| `@example_modules/11891`（36.4 MB APK） | 被 20MB 闸门拦截，报告 `媒体被过滤: ... (36.4 MB)`，未投递 ✅ |
 | Cron 自动运行 | `processed` 里 `msg=38` 由 Cron 在手动调用之前写入；日志 `outcome: ok` / `exceptions: []` ✅ |
 | 上线后补投 | 三个源刚发的新帖一次性追上（11 条），去重后无重复 |
 
@@ -112,17 +112,17 @@ BOT_TOKEN=你的BotToken ADMIN_UID=你的TelegramID npm run setup
 <details>
 <summary>历史排查记录（17:20，「必须加 Bot」的旧结论已被上面的轮询方案取代）</summary>
 
-当时 `processed` 表 93 条全部来自旧源 `-1002399486129`（规则 #1），两个新源 0 条；`getChatMember` 返回 `member list is inaccessible`；伪造 `channel_post` 自检能命中规则 #4 并成功投递，证明过滤链与转发本身正常，唯一缺口是 Telegram 未推送源频道消息。后续用 `sendChatAction` 复测，三个源频道均明确返回 `Forbidden: bot is not a member of the channel chat`。
+当时 `processed` 表 93 条全部来自旧源 `-1001234567894`（规则 #1），两个新源 0 条；`getChatMember` 返回 `member list is inaccessible`；伪造 `channel_post` 自检能命中规则 #4 并成功投递，证明过滤链与转发本身正常，唯一缺口是 Telegram 未推送源频道消息。后续用 `sendChatAction` 复测，三个源频道均明确返回 `Forbidden: bot is not a member of the channel chat`。
 
 </details>
 
-**关于 15:32 那两条「梦鱼资源」消息**：核查预览页与频道历史后确认，`#FuckDevicePolicy` 那条原文是 `@lsposed_Modules_Updates_Trackers/11890`（12/03 20:06 UTC），11 小时 23 分后才以**频道自身名义、无转发标记**出现在目标频道 `lspmousd/1151`；`@mengyyuuu` 在 07:20–07:40 UTC 没有任何发帖（当天三条在 08:50 / 08:52 / 08:59 UTC），其全历史 10–37 也没有这两条内容；`processed` 表当时两个新源 0 条。也就是说那两条不是这套 Worker 转发的，而是外部（另一个 bot / 人工复制）搬过去的旧消息。现在轮询通道已让真正的自动转发生效。
+**关于 15:32 那两条「示例资源频道」消息**：核查预览页与频道历史后确认，`#FuckDevicePolicy` 那条原文是 `@example_modules/11890`（12/03 20:06 UTC），11 小时 23 分后才以**频道自身名义、无转发标记**出现在目标频道 `example_target/1151`；`@example_source` 在 07:20–07:40 UTC 没有任何发帖（当天三条在 08:50 / 08:52 / 08:59 UTC），其全历史 10–37 也没有这两条内容；`processed` 表当时两个新源 0 条。也就是说那两条不是这套 Worker 转发的，而是外部（另一个 bot / 人工复制）搬过去的旧消息。现在轮询通道已让真正的自动转发生效。
 
 ### 本次改造：全量对齐 TelegramForwarder（15:35）
 
 - **规则模型**：关键词改为「普通/正则 × 黑/白」四象限（对齐原项目 `keywords` 表的 `is_regex` / `is_blacklist`）；四种过滤模式与名单反转严格按 `utils/common.py::check_keywords` 实现；新增 `add_mode`（关键字添加模式）、`is_replace`（替换模式开关）、`message_mode`（Markdown/HTML）、`is_preview`（开/关/跟随原消息）、自定义模板 `{name}` `{id}` `{time}` `{original_link}`、媒体设置全项、`enable_sync` 规则同步。
 - **Bot 交互**：`/settings` 改为 **inline keyboard 菜单**（主设置 / 媒体设置 / 其他设置 / AI 设置），支持点击切换、复制规则、选择同步目标、删除规则；新增 `/switch`、`/list_rule`、`/delete_rule`、`/copy_rule`、`/add_regex`、`/add_all`、`/add_regex_all`、`/remove_keyword_by_id`、`/remove_all_keyword`、`/clear_all_*`、`/copy_*`、`/replace_all`、`/export_*`、`/import_*`、`/changelog` 等原项目全量命令。
-- **按聊天名称绑定**（本次报错的根因）：原项目用 Telethon 用户账号遍历 `iter_dialogs()` 按名称匹配，Bot API 没有该能力。新增 D1 `chats` 表作为聊天索引：Bot 每收到消息就登记 ID/标题；规则里出现过的聊天由 `getChat` 补齐；**把某频道任意一条消息转发给 Bot 私聊即可登记它的中文名**，之后 `/bind 软件模块分享频道` 就能用。不再报 `chat not found`。
+- **按聊天名称绑定**（本次报错的根因）：原项目用 Telethon 用户账号遍历 `iter_dialogs()` 按名称匹配，Bot API 没有该能力。新增 D1 `chats` 表作为聊天索引：Bot 每收到消息就登记 ID/标题；规则里出现过的聊天由 `getChat` 补齐；**把某频道任意一条消息转发给 Bot 私聊即可登记它的中文名**，之后 `/bind 示例分享频道` 就能用。不再报 `chat not found`。
 - **`/bind` 语义对齐原项目**：每次新建一条「源 → 目标」规则，相同组合已存在时回复「已存在相同的转发规则……如需修改请使用 /settings」；并拒绝源=目标的自绑定（防转发循环）。`/addtarget` 仍保留「在源聊天里追加目标」语义。
 - **`/setrule` 兼容原项目字段名**：可直接提交 `forward_mode`、`add_mode`、`is_replace`、`max_media_size`、`enable_media_type_filter`、`media_allow_text` 等，自动映射到内部字段。
 - 修复 `/template` 的 `Unsupported start tag "json"` 500 错误（HTML 转义）、`/id` 的 MarkdownV2 解析失败（改纯文本）；频道内命令回复统一私发管理员。
@@ -209,15 +209,15 @@ curl "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook?url=https://<Worker域�
 
 ## 快速使用（推荐：在聊天里直接操作）
 
-当前有两条生产规则，目标都是 `-1003887652176`（频道「安卓软件模块」@lspmousd），Bot 在该目标频道已是管理员，具备发帖与删帖权限：
+当前有两条生产规则，目标都是 `-1001234567892`（频道「示例目标频道」@example_target），Bot 在该目标频道已是管理员，具备发帖与删帖权限：
 
 | 规则 | 源聊天 | 说明 |
 |---|---|---|
-| `#4 梦鱼资源 → 安卓软件模块` | `-1003996233505`（@mengyyuuu） | 纯文本格式、无关键词、20MB 闸门、AI 检测开启 |
-| `#5 Lsposed Modules Updates Tracker → 安卓软件模块` | `-1001612264369` | 同上；也是当前管理员私聊与频道的活动规则 |
-| `#6 梦鱼网盘资源 → Bot + 安卓软件模块` | `-1002399486129`（@tgbokee，Bot 是管理员） | **当前唯一实际能收到消息的规则**，目标同时为 Bot 私聊与 @lspmousd 频道；配置与 #5 一致 |
+| `#4 示例资源频道 → 示例目标频道` | `-1001234567891`（@example_source） | 纯文本格式、无关键词、20MB 闸门、AI 检测开启 |
+| `#5 示例模块更新频道 → 示例目标频道` | `-1001234567893` | 同上；也是当前管理员私聊与频道的活动规则 |
+| `#6 示例网盘资源频道 → Bot + 示例目标频道` | `-1001234567894`（@example_cloud，Bot 是管理员） | **当前唯一实际能收到消息的规则**，目标同时为 Bot 私聊与 @example_target 频道；配置与 #5 一致 |
 
-> 历史核查：全量对齐前能正常转发的是规则 #1（源 `-1002399486129`，93 条处理记录，14:58–16:16）。该规则后来消失，此后旧源又发了 51 条消息但无规则匹配；#4 / #5 的两个源**从未有过成功转发记录**。因此「之前能转发」不是因为旧版规则模型更厉害，而是因为那条规则的源频道 Bot 有管理员权限。2026-12-04 17:20 已按「规则实现不动」原则补回等效规则 #6（代码与 #4/#5 均未改动）；18:10 又新增公开预览页轮询通道，三个源在 Bot 完全不是成员的情况下都能自动转发，无需再给源频道加 Bot。
+> 历史核查：全量对齐前能正常转发的是规则 #1（源 `-1001234567894`，93 条处理记录，14:58–16:16）。该规则后来消失，此后旧源又发了 51 条消息但无规则匹配；#4 / #5 的两个源**从未有过成功转发记录**。因此「之前能转发」不是因为旧版规则模型更厉害，而是因为那条规则的源频道 Bot 有管理员权限。2026-12-04 17:20 已按「规则实现不动」原则补回等效规则 #6（代码与 #4/#5 均未改动）；18:10 又新增公开预览页轮询通道，三个源在 Bot 完全不是成员的情况下都能自动转发，无需再给源频道加 Bot。
 
 用 `/switch` 可切换当前要编辑的规则。如需改回私聊或多个目标：在源聊天发 `/addtarget @其它目标` 追加，或用 `/setrule <ID> {"targets":["<YOUR_TELEGRAM_ID>"]}`。
 
@@ -226,7 +226,7 @@ curl "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook?url=https://<Worker域�
 | 发送位置 | 命令 | 效果 |
 |---|---|---|
 | **目标**聊天里 | `/bind https://t.me/tgnews` | 当前聊天 = 目标，参数 = 源；**新建一条规则** |
-| **目标**聊天里 | `/bind 软件模块分享频道` | 按中文名称解析（原项目 `iter_dialogs()` 等价实现） |
+| **目标**聊天里 | `/bind 示例分享频道` | 按中文名称解析（原项目 `iter_dialogs()` 等价实现） |
 | **源**聊天里 | `/addtarget @my_target` | 当前聊天 = 源，参数 = 目标；追加到当前规则 |
 
 - 参数支持 数字 ID / `@username` / `t.me` 链接 / **聊天名称** / `me`，多个用逗号分隔
@@ -289,9 +289,9 @@ curl "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook?url=https://<Worker域�
 ### 4. 传统方式（仍可用）
 
 ```text
-/newrule 安卓软件模块 -1002399486129 -1009876543210   # 完整
-/newrule 安卓软件模块 -1002399486129                  # 目标=当前聊天
-/newrule -1002399486129                              # 目标=当前聊天，名称自动
+/newrule 示例目标频道 -1001234567894 -1009876543210   # 完整
+/newrule 示例目标频道 -1001234567894                  # 目标=当前聊天
+/newrule -1001234567894                              # 目标=当前聊天，名称自动
 /rules  /rule [ID]  /template  /id
 /setrule 1 {"media":{"maxSizeMB":10}}
 /setrule 1 {"forward_mode":"whitelist","is_replace":true,"max_media_size":10}

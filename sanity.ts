@@ -145,22 +145,22 @@ assert(parseSize("unknown") === 0, "unknown preview size is zero");
 assert(htmlToText("A<br/><b>B</b> &amp; C") === "A\nB & C", "preview HTML converted to readable text");
 assert(decodeEntities("&#39;x&#39;") === "'x'", "numeric HTML entities decoded");
 const previewSample = [
-  '<div class="tgme_widget_message_wrap"><div data-post="mengyyuuu/37" datetime="2026-12-04T08:59:05+00:00">',
-  '<a class="tgme_widget_message_document_wrap" href="https://t.me/mengyyuuu/37">',
+  '<div class="tgme_widget_message_wrap"><div data-post="example_source/37" datetime="2026-12-04T08:59:05+00:00">',
+  '<a class="tgme_widget_message_document_wrap" href="https://t.me/example_source/37">',
   '<div class="tgme_widget_message_document_title">xposed_module-1.0.apk</div>',
   '<div class="tgme_widget_message_document_extra">4.9 MB</div></a>',
   '<div class="tgme_widget_message_text">#MultiRoute<br/>&#x6A21;&#x5757;&#xFF1A;test</div>',
   '<a href="https://github.com/Xposed-Modules-Repo/m/releases/download/1.0/app.apk">Release</a>',
-  '<a href="https://t.me/mengyyuuu/37">post</a>',
+  '<a href="https://t.me/example_source/37">post</a>',
   '<div style="background-image:url(\'https://cdn4.telesco.pe/file/a.jpg\')"></div>',
   "</div></div>",
 ].join("");
-const previewPosts = parsePreviewPage(previewSample, "mengyyuuu");
+const previewPosts = parsePreviewPage(previewSample, "example_source");
 assert(previewPosts.length === 1 && previewPosts[0].id === 37, "preview page parses one post with id");
 assert(previewPosts[0].document?.name === "xposed_module-1.0.apk" && previewPosts[0].document?.sizeBytes === Math.round(4.9 * 1024 * 1024), "preview page parses document name and size");
 assert(previewPosts[0].photoUrl === "https://cdn4.telesco.pe/file/a.jpg", "preview page extracts photo CDN url");
 assert(previewPosts[0].text.includes("模块：test") && previewPosts[0].text.includes("\n"), "preview page decodes unicode entities and keeps line breaks");
-assert(previewPosts[0].url === "https://t.me/mengyyuuu/37" && !previewPosts[0].links.some((l) => l.includes("t.me/")), "preview page filters internal links");
+assert(previewPosts[0].url === "https://t.me/example_source/37" && !previewPosts[0].links.some((l) => l.includes("t.me/")), "preview page filters internal links");
 assert(pickDownloadUrl(previewPosts[0].links) === "https://github.com/Xposed-Modules-Repo/m/releases/download/1.0/app.apk", "GitHub release download url picked for re-upload");
 
 // 精准广告词库：硬命中 + 变形识别，正常软件推荐不误杀
