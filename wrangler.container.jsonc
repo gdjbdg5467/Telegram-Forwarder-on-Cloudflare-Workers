@@ -9,25 +9,32 @@
   "containers": [
     {
       "class_name": "TelegramRelay",
-      "image": "./Dockerfile",
-      "max_instances": 1,
-      "instance_type": "lite"
+      "scheduling_policy": "durable_object",
+      "images": {
+        "base": { "dockerfile": "./Dockerfile" }
+      }
     }
   ],
+
   "durable_objects": {
     "bindings": [
       { "class_name": "TelegramRelay", "name": "TELEGRAM_RELAY" }
     ]
   },
-  "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["TelegramRelay"] }
-  ],
+
+  "exports": {
+    "TelegramRelay": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  },
 
   "triggers": {
-    "crons": ["*/5 * * * *"]
+    "crons": ["*/4 * * * *"]
   },
 
   "vars": {
-    "TG_RELAY_CONFIG": "{\"rules\":[{\"name\":\"example\",\"enabled\":true,\"sources\":[\"@example_source\"],\"targets\":[\"@example_target\"]}],\"settings\":{\"forward_mode\":\"copy\",\"block_spam\":true,\"ad_keywords\":[\"频道推荐\",\"互推\",\"快搜\",\"彩票\",\"8T娱乐城\"]}}"
+    "TG_RELAY_CONFIG": "{\"rules\":[{\"name\":\"example\",\"enabled\":true,\"sources\":[\"@example_source\"],\"targets\":[\"@example_target\"]}],\"settings\":{\"forward_mode\":\"copy\",\"block_spam\":true,\"ad_keywords\":[\"频道推荐\",\"互推\",\"快搜\",\"彩票\",\"8T娱乐城\"]}}",
+    "RELAY_STATE_URL": "https://telegram-forwarder-cf.8807877.workers.dev"
   }
 }

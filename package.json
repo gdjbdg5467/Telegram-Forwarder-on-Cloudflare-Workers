@@ -24,6 +24,7 @@
     "dev": "wrangler dev",
     "setup": "node scripts/setup.mjs",
     "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "deploy:container": "wrangler deploy --config wrangler.container.jsonc",
     "check": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "esbuild sanity.ts --bundle --platform=node --format=esm --outfile=.wrangler/sanity.mjs --log-level=error && node .wrangler/sanity.mjs",

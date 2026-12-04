@@ -12,14 +12,18 @@ Cloudflare Containers 版中继器：源频道零权限 + 文件完整直达，�
   TG_API_ID / TG_API_HASH   从 my.telegram.org 获取
   TG_SESSION                StringSession 字符串（由 relay/export_session.py 生成）
   TG_RELAY_CONFIG           规则 JSON：{"rules":[...], "settings":{...}}
+  RELAY_STATE_URL           Worker 根地址（D1 进度端点）
+  RELAY_STATE_TOKEN         BOT_SECRET
 """
 import asyncio
 import json
 import logging
 import os
 import re
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
+from urllib.parse import quote
 
 from telethon import TelegramClient, events
 from telethon.sessions import StringSession
@@ -31,8 +35,8 @@ API_ID = int(os.environ["TG_API_ID"])
 API_HASH = os.environ["TG_API_HASH"]
 SESSION = os.environ["TG_SESSION"]
 CFG = json.loads(os.environ.get("TG_RELAY_CONFIG", "{}"))
-
-LAST_SEEN_PATH = "/tmp/last_seen.json"
+STATE_URL = os.environ.get("RELAY_STATE_URL", "").rstrip("/")
+STATE_TOKEN = os.environ.get("RELAY_STATE_TOKEN", "")
 
 
 def normalize(text):
@@ -47,20 +51,42 @@ def is_ad(text, keywords):
     return None
 
 
-def load_state():
-    try:
-        with open(LAST_SEEN_PATH, encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {}
+def http_json(method, url, payload=None):
+    """进度存到 Cloudflare D1，容器磁盘是临时的，不能依赖本地文件。"""
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(
+        url,
+        data=data,
+        method=method,
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "telegram-forwarder-container/1.0",
+            "Accept": "application/json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return json.loads(resp.read().decode() or "{}")
 
 
-def save_state(state):
+def get_last_id(source):
+    if not STATE_URL or not STATE_TOKEN:
+        return 0
+    url = f"{STATE_URL}/relay/state?token={quote(STATE_TOKEN)}&source={quote(source)}"
     try:
-        with open(LAST_SEEN_PATH, "w", encoding="utf-8") as f:
-            json.dump(state, f)
+        return int(http_json("GET", url).get("last_id", 0)) or 0
     except Exception as e:
-        log.warning("save state failed: %s", e)
+        log.warning("state read failed (%s): %s", source, e)
+        return 0
+
+
+def set_last_id(source, last_id):
+    if not STATE_URL or not STATE_TOKEN:
+        return
+    url = f"{STATE_URL}/relay/state?token={quote(STATE_TOKEN)}"
+    try:
+        http_json("POST", url, {"source": source, "last_id": int(last_id)})
+    except Exception as e:
+        log.warning("state write failed (%s): %s", source, e)
 
 
 class HealthHandler(BaseHTTPRequestHandler):
@@ -117,24 +143,28 @@ async def main():
         except Exception as e:
             log.error("源频道解析失败 %s: %s", sid, e)
 
-    state = load_state()
-
-    # 补齐容器休眠期间漏掉的消息（每个源只追最近 20 条）
+    # 进度存 D1：容器重启/休眠后仍能接续，并补齐漏掉的消息
+    # 首次（无基线）只记录当前最新 ID，不补发历史，避免上线刷屏
     async def catch_up():
         for sid, entity in entities.items():
             key = str(getattr(entity, "id", sid))
-            last = state.get(key, 0)
-            if not last:
-                continue
+            last = get_last_id(key)
             try:
                 pending = []
-                async for m in client.iter_messages(entity, limit=20, min_id=last):
+                async for m in client.iter_messages(entity, limit=30):
+                    if last and m.id <= last:
+                        break
                     pending.append(m)
+                if not last:
+                    newest = max((m.id for m in pending), default=0)
+                    if newest:
+                        set_last_id(key, newest)
+                    log.info("%s 首次基线 -> %s（跳过历史）", key, newest)
+                    continue
                 for m in reversed(pending):
                     await forward(client, entity, m, source_map[sid], mode, keywords, block_spam)
-                    state[key] = max(state[key], m.id)
+                    set_last_id(key, m.id)
                 if pending:
-                    save_state(state)
                     log.info("补齐 %s 漏掉的 %d 条", key, len(pending))
             except Exception as e:
                 log.warning("catch_up %s failed: %s", key, e)
@@ -155,8 +185,7 @@ async def main():
             return
         await forward(client, chat, event.message, targets, mode, keywords, block_spam)
         key = str(getattr(chat, "id", event.chat_id))
-        state[key] = max(state.get(key, 0), event.message.id)
-        save_state(state)
+        set_last_id(key, event.message.id)
 
     await catch_up()
     log.info("开始监听 %d 个源频道", len(entities))

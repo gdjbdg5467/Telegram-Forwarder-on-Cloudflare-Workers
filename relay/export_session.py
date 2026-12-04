@@ -4,7 +4,7 @@
 
 用法：
   python relay/export_session.py            # 打印到终端
-  python relay/export_session.py --set      # 直接写入 Worker secret（需要 wrangler）
+  python relay/export_session.py --set      # 写入容器版 Worker 的 secret（需要 wrangler）
 
 输出的字符串等价于登录凭据，等同账号密码：
   - 只粘贴到 Cloudflare Worker secret，不要提交到仓库、不要发到聊天里
@@ -40,23 +40,31 @@ async def export():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--set", action="store_true", help="写入 Worker secret TG_SESSION")
+    ap.add_argument(
+        "--set",
+        action="store_true",
+        help="写入容器版 Worker 的 secret TG_SESSION（--config wrangler.container.jsonc）",
+    )
     args = ap.parse_args()
     value, name = asyncio.run(export())
 
     if args.set:
         proc = subprocess.run(
-            ["npx", "wrangler", "secret", "put", "TG_SESSION"],
+            [
+                "npx", "wrangler", "secret", "put", "TG_SESSION",
+                "--config", "wrangler.container.jsonc",
+            ],
             input=value + "\n",
             text=True,
             cwd=str(HERE.parent),
         )
         if proc.returncode != 0:
             sys.exit("写入 secret 失败")
-        print(f"✅ 已把 {name} 的登录态写入 Worker secret TG_SESSION")
+        print(f"✅ 已把 {name} 的登录态写入 telegram-relay-container 的 TG_SESSION")
     else:
         print(f"# {name} 的 StringSession（{len(value)} 字符）")
-        print("# 写入命令: npx wrangler secret put TG_SESSION")
+        print("# 写入命令: python relay/export_session.py --set")
+        print("# 或: npx wrangler secret put TG_SESSION --config wrangler.container.jsonc")
         print(value)
 
 
