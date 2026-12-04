@@ -1,0 +1,15 @@
+# Telegram bot token from @BotFather  (npx wrangler secret put BOT_TOKEN)
+BOT_TOKEN=123456789:AAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+# Webhook secret, also used by /init, /status, /aitest and the /claim command.
+# Generate your own random value (e.g. openssl rand -hex 24) and keep it in sync
+# with the Worker secret and Telegram setWebhook's secret_token.
+BOT_SECRET=replace_with_your_own_random_secret
+
+# AI spam detection. Current deployment uses Cloudflare Workers AI:
+# a scoped API token with only "Workers AI Read" permission.
+# For OpenAI instead, set LLM_API/LLM_MODEL in wrangler.jsonc and use an sk-... key here.
+LLM_KEY=cfut_your_scoped_workers_ai_token
+
+# Only needed when SPAM_PROVIDER=jev
+# JEV_KEY=your_typesafe_jev_key

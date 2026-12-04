@@ -1,0 +1,19 @@
+node_modules/
+.dev.vars
+.env
+.env.*
+*.pem
+*.key
+.wrangler/
+dist/
+*.tsbuildinfo
+*.log
+.DS_Store
+.idea/
+.vscode/
+
+# 由 scripts/setup.mjs 从模板生成，含真实 account_id / database_id
+wrangler.jsonc
+
+# 保留模板
+!wrangler.example.jsonc
