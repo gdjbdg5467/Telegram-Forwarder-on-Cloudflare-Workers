@@ -12,8 +12,5 @@ dist/
 .idea/
 .vscode/
 
-# 由 scripts/setup.mjs 从模板生成，含真实 account_id / database_id
-wrangler.jsonc
-
-# 保留模板
-!wrangler.example.jsonc
+# wrangler.jsonc 保留在仓库中：Deploy to Cloudflare 按钮需要读取它来自动创建 D1 并回填 ID。
+# 该文件只含占位符，不含任何真实账号 / 数据库 ID。

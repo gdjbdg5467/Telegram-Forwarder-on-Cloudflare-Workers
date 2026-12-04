@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "telegram-forwarder-cf",
+  "main": "src/index.ts",
+  "account_id": "YOUR_CLOUDFLARE_ACCOUNT_ID",
+  "compatibility_date": "2025-08-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "telegram-forwarder",
+      "database_id": "YOUR_D1_DATABASE_ID"
+    }
+  ],
+  "vars": {
+    "ADMIN_UID": "YOUR_TELEGRAM_USER_ID",
+    "ADMIN_GID": "",
+    "MAX_SIZE_MB": "20",
+    "SPAM_PROVIDER": "llm",
+    "LLM_API": "https://api.cloudflare.com/client/v4/accounts/YOUR_CLOUDFLARE_ACCOUNT_ID/ai/v1",
+    "LLM_MODEL": "@cf/ibm-granite/granite-4.0-h-micro"
+  },
+  "triggers": {
+    "crons": ["* * * * *"]
+  }
+}

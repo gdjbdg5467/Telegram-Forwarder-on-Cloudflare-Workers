@@ -1,10 +1,35 @@
 # Telegram Forwarder on Cloudflare Workers
 
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/gdjbdg5467/Telegram-Forwarder-on-Cloudflare-Workers)
+
 把 [Heavrnl/TelegramForwarder](https://github.com/Heavrnl/TelegramForwarder) 的**转发规则模型与 Bot 交互**移植到 Cloudflare Workers，部署方式参考 [pupilcc/telegram-watchdog](https://github.com/pupilcc/telegram-watchdog)（Hono + Grammy + D1 + Webhook），并移植了该项目的 **AI 垃圾信息检测 + 自动白名单** 机制。
 
 > 按需求**移除了 RSS 订阅 / RSS 输出、多平台推送、AI 内容处理（翻译/总结/去重）**，只保留 Telegram 内部转发；AI 垃圾检测保留并改为使用 Cloudflare Workers AI。
 
 ## 🚀 一键安装到 Cloudflare
+
+### 方式 A：Deploy to Cloudflare 按钮（推荐）
+
+点 README 顶部的 **Deploy to Cloudflare** 按钮，Cloudflare 会自动：
+
+1. Fork 本仓库到你的 GitHub / GitLab
+2. 读取 `wrangler.jsonc` 并**自动创建 D1 数据库、回填 database_id**
+3. 通过 Workers Builds 构建部署（部署脚本会自动执行 `wrangler d1 migrations apply DB --remote` 建表）
+4. 在配置页让你填 `BOT_TOKEN` / `BOT_SECRET` / `LLM_KEY` / `ADMIN_UID`（每项都有说明）
+
+部署完成后还需两步：
+
+```bash
+# 1. 把 Webhook 指向你的 Worker（BOT_SECRET 与 Worker secret 保持一致）
+curl -X POST "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook" \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://<你的worker域名>/webhook","secret_token":"<BOT_SECRET>","allowed_updates":["message","channel_post","callback_query"]}'
+
+# 2. 注册命令菜单（可选）
+#    在 Telegram 私聊发 /help 可查看全部命令
+```
+
+### 方式 B：本地命令行脚本
 
 ```bash
 git clone https://github.com/gdjbdg5467/Telegram-Forwarder-on-Cloudflare-Workers.git
@@ -14,11 +39,9 @@ npx wrangler login                       # 或用 CF_API_TOKEN 环境变量
 BOT_TOKEN=你的BotToken ADMIN_UID=你的TelegramID npm run setup
 ```
 
-`npm run setup` 会自动完成：**D1 建库建表 → 生成 `wrangler.jsonc` → 部署 Worker → 写入 secrets → 注册 Webhook 与命令菜单**。只需要一个 Telegram Bot Token（@BotFather 创建）和你的 Telegram 用户 ID（私聊 @userinfobot 获取）。
+`npm run setup` 会自动完成：**D1 建库建表 → 生成 `wrangler.jsonc` → 部署 Worker → 写入 secrets → 注册 Webhook 与命令菜单**。可选环境变量：`BOT_SECRET`（不传自动生成）、`LLM_KEY`、`WORKER_NAME`、`DB_NAME`、`SKIP_WEBHOOK=1`。
 
-可选环境变量：`BOT_SECRET`（不传自动生成）、`LLM_KEY`（自定义 AI 服务；不传则可用 Cloudflare 自带的 Workers AI）、`WORKER_NAME`、`DB_NAME`、`SKIP_WEBHOOK=1`。
-
-> 脚本生成的 `wrangler.jsonc` 已加入 `.gitignore`，不会把账号 ID / 数据库 ID 提交到仓库。仓库里只保留 `wrangler.example.jsonc` 模板。
+> 仓库里的 `wrangler.jsonc` 只含占位符（`YOUR_*`），Cloudflare 按钮会自动替换账号 ID 和数据库 ID；方式 B 的脚本会在本地生成真实配置。真实 ID 不会进入仓库。
 
 ## 当前部署状态（示例，已脱敏）
 

@@ -4,10 +4,26 @@
   "private": true,
   "type": "module",
   "description": "Telegram multi-source forwarder on Cloudflare Workers",
+  "cloudflare": {
+    "bindings": {
+      "BOT_TOKEN": {
+        "description": "Telegram Bot Token from [@BotFather](https://t.me/BotFather). Required."
+      },
+      "BOT_SECRET": {
+        "description": "Webhook secret. Generate with `openssl rand -hex 24`. Must match Telegram setWebhook secret_token."
+      },
+      "LLM_KEY": {
+        "description": "Optional. Cloudflare API token with only **Workers AI Read** permission. Leave blank to disable AI ad detection."
+      },
+      "ADMIN_UID": {
+        "description": "Your Telegram user ID (get it from [@userinfobot](https://t.me/userinfobot))."
+      }
+    }
+  },
   "scripts": {
     "dev": "wrangler dev",
     "setup": "node scripts/setup.mjs",
-    "deploy": "wrangler deploy",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
     "check": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "esbuild sanity.ts --bundle --platform=node --format=esm --outfile=.wrangler/sanity.mjs --log-level=error && node .wrangler/sanity.mjs",
