@@ -27,14 +27,21 @@ cp relay/config.example.json relay/config.json
 #    - api_id / api_hash / phone（手机号带国家区号，如 +8613800138000）
 #    - rules：源频道 -> 目标频道（可用 @username 或数字 ID）
 
-# 4. 首次登录（按提示输入 Telegram 发来的验证码）
-python relay/relay.py --login
+# 4. 两步登录（验证码只在你本机输入，不经过任何聊天或日志）
+python relay/login.py send            # 请求验证码
+python relay/login.py code 12345     # 换成你收到的验证码
+#    若账号开了两步验证：python relay/login.py code 12345 --password 你的云密码
 
 # 5. 常驻运行
 python relay/relay.py
 ```
 
+验证码的送达方式取决于账号设置：`send` 命令会打印类型，例如 `SentCodeTypeApp`
+表示验证码在你**已登录该账号的 Telegram 应用内**（Telegram 官方通知聊天），
+不是短信；`SentCodeTypeSms` 才是短信。
+
 session 保存在 `relay/session.session`（已 gitignore），登录一次后不用再输验证码。
+登录过程的临时凭据 `relay/.auth.json` 也被 gitignore，登录成功后自动删除。
 
 ## 配置项说明
 

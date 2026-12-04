@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "telegram-relay-container",
+  "main": "cf-container/worker.ts",
+  "compatibility_date": "2026-12-04",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+
+  "containers": [
+    {
+      "class_name": "TelegramRelay",
+      "image": "./Dockerfile",
+      "max_instances": 1,
+      "instance_type": "lite"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "class_name": "TelegramRelay", "name": "TELEGRAM_RELAY" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["TelegramRelay"] }
+  ],
+
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
+
+  "vars": {
+    "TG_RELAY_CONFIG": "{\"rules\":[{\"name\":\"example\",\"enabled\":true,\"sources\":[\"@example_source\"],\"targets\":[\"@example_target\"]}],\"settings\":{\"forward_mode\":\"copy\",\"block_spam\":true,\"ad_keywords\":[\"频道推荐\",\"互推\",\"快搜\",\"彩票\",\"8T娱乐城\"]}}"
+  }
+}

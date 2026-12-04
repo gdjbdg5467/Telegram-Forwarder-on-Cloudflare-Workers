@@ -19,5 +19,6 @@ dist/
 relay/config.json
 relay/session*
 relay/*.session
+relay/.auth.json
 __pycache__/
 *.pyc

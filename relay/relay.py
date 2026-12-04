@@ -10,7 +10,8 @@ Telethon 用户账号中继器 —— 源频道零权限 + 文件完整直达。
   1. pip install telethon
   2. cp relay/config.example.json relay/config.json
   3. 编辑 config.json，填 api_id / api_hash / phone 和转发规则
-  4. python relay/relay.py --login       # 首次登录，按提示输入验证码
+  4. python relay/login.py send          # 请求验证码
+     python relay/login.py code <验证码> # 完成登录（验证码不经过聊天/日志）
   5. python relay/relay.py               # 常驻监听
 
 说明：

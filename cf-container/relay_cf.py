@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""
+Cloudflare Containers 版中继器：源频道零权限 + 文件完整直达，全部跑在 Cloudflare 上。
+
+与 relay/relay.py 的区别：
+  - 登录态来自环境变量 TG_SESSION（Telethon StringSession），容器无状态、可随时重启
+  - 配置来自环境变量 TG_RELAY_CONFIG（JSON），不落盘
+  - 额外起一个 HTTP :8080 供 Worker / Durable Object alarm 保活与健康检查
+  - 用 get_difference / iter_messages 兜底补齐容器休眠期间漏掉的消息
+
+环境变量：
+  TG_API_ID / TG_API_HASH   从 my.telegram.org 获取
+  TG_SESSION                StringSession 字符串（由 relay/export_session.py 生成）
+  TG_RELAY_CONFIG           规则 JSON：{"rules":[...], "settings":{...}}
+"""
+import asyncio
+import json
+import logging
+import os
+import re
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+
+from telethon import TelegramClient, events
+from telethon.sessions import StringSession
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+log = logging.getLogger("relay-cf")
+
+API_ID = int(os.environ["TG_API_ID"])
+API_HASH = os.environ["TG_API_HASH"]
+SESSION = os.environ["TG_SESSION"]
+CFG = json.loads(os.environ.get("TG_RELAY_CONFIG", "{}"))
+
+LAST_SEEN_PATH = "/tmp/last_seen.json"
+
+
+def normalize(text):
+    return re.sub(r"[^\w\u4e00-\u9fff]", "", (text or "").lower())
+
+
+def is_ad(text, keywords):
+    n = normalize(text)
+    for kw in keywords:
+        if kw and normalize(kw) in n:
+            return kw
+    return None
+
+
+def load_state():
+    try:
+        with open(LAST_SEEN_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save_state(state):
+    try:
+        with open(LAST_SEEN_PATH, "w", encoding="utf-8") as f:
+            json.dump(state, f)
+    except Exception as e:
+        log.warning("save state failed: %s", e)
+
+
+class HealthHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps({"ok": True, "listening": True}).encode())
+
+    def log_message(self, *_args):
+        pass
+
+
+def start_health_server():
+    server = ThreadingHTTPServer(("0.0.0.0", 8080), HealthHandler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    log.info("health server on :8080")
+
+
+async def main():
+    settings = CFG.get("settings", {})
+    keywords = settings.get("ad_keywords", [])
+    block_spam = settings.get("block_spam", True)
+    mode = settings.get("forward_mode", "copy")
+
+    source_map = {}
+    for rule in CFG.get("rules", []):
+        if not rule.get("enabled", True):
+            continue
+        targets = [resolve(t) for t in rule.get("targets", [])]
+        for src in rule.get("sources", []):
+            sid = resolve(src)
+            source_map.setdefault(sid, [])
+            for t in targets:
+                if t not in source_map[sid]:
+                    source_map[sid].append(t)
+
+    if not source_map:
+        raise RuntimeError("TG_RELAY_CONFIG 里没有启用任何规则")
+
+    client = TelegramClient(StringSession(SESSION), API_ID, API_HASH)
+    await client.connect()
+    if not await client.is_user_authorized():
+        raise RuntimeError("TG_SESSION 无效或已过期，请重新导出")
+
+    me = await client.get_me()
+    log.info("用户账号已登录: %s", me.first_name)
+
+    entities = {}
+    for sid in source_map:
+        try:
+            entities[sid] = await client.get_entity(sid)
+            log.info("源频道: %s", getattr(entities[sid], "title", sid))
+        except Exception as e:
+            log.error("源频道解析失败 %s: %s", sid, e)
+
+    state = load_state()
+
+    # 补齐容器休眠期间漏掉的消息（每个源只追最近 20 条）
+    async def catch_up():
+        for sid, entity in entities.items():
+            key = str(getattr(entity, "id", sid))
+            last = state.get(key, 0)
+            if not last:
+                continue
+            try:
+                pending = []
+                async for m in client.iter_messages(entity, limit=20, min_id=last):
+                    pending.append(m)
+                for m in reversed(pending):
+                    await forward(client, entity, m, source_map[sid], mode, keywords, block_spam)
+                    state[key] = max(state[key], m.id)
+                if pending:
+                    save_state(state)
+                    log.info("补齐 %s 漏掉的 %d 条", key, len(pending))
+            except Exception as e:
+                log.warning("catch_up %s failed: %s", key, e)
+
+    @client.on(events.NewMessage(chats=list(entities.values())))
+    async def handler(event):
+        chat = await event.get_chat()
+        keys = [event.chat_id]
+        username = getattr(chat, "username", None)
+        if username:
+            keys.append("@" + username)
+        targets = []
+        for k in keys:
+            for t in source_map.get(k, []):
+                if t not in targets:
+                    targets.append(t)
+        if not targets:
+            return
+        await forward(client, chat, event.message, targets, mode, keywords, block_spam)
+        key = str(getattr(chat, "id", event.chat_id))
+        state[key] = max(state.get(key, 0), event.message.id)
+        save_state(state)
+
+    await catch_up()
+    log.info("开始监听 %d 个源频道", len(entities))
+    await client.run_until_disconnected()
+
+
+def resolve(value):
+    v = str(value).strip()
+    return int(v) if re.fullmatch(r"-?\d+", v) else v
+
+
+async def forward(client, source, message, targets, mode, keywords, block_spam):
+    text = message.message or message.caption or ""
+    hit = is_ad(text, keywords)
+    if hit and block_spam:
+        log.info("拦截广告词「%s」", hit)
+        return
+    for target in targets:
+        try:
+            if mode == "send":
+                await client.send_message(target, message)
+            else:
+                await client.forward_messages(target, message.id, source)
+            log.info("已转发 msg=%s -> %s", message.id, target)
+        except Exception as e:
+            log.exception("转发失败 %s: %s", target, e)
+
+
+if __name__ == "__main__":
+    start_health_server()
+    asyncio.run(main())
