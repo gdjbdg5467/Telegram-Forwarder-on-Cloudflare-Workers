@@ -53,9 +53,16 @@ def load_config():
     with CONFIG_PATH.open(encoding="utf-8") as f:
         cfg = json.load(f)
     for key in ("api_id", "api_hash", "phone"):
-        if not cfg.get(key) or str(cfg[key]).startswith("YOUR_"):
-            print(f"config.json 里的 {key} 还没填")
+        value = str(cfg.get(key, ""))
+        if not value or "YOUR_" in value:
+            hint = "（手机号要带国家区号，例如 +8613800138000）" if key == "phone" else ""
+            print(f"config.json 里的 {key} 还没填{hint}")
             sys.exit(1)
+    phone = str(cfg["phone"])
+    if not re.fullmatch(r"\+\d{8,15}", phone):
+        print(f"config.json 里的 phone 格式不对: {phone!r}")
+        print("  需要带国家区号的纯数字，例如 +8613800138000")
+        sys.exit(1)
     return cfg
 
 
