@@ -9,7 +9,7 @@ import {
 /** 对齐 TelegramForwarder 的 RULE_SETTINGS / MEDIA_SETTINGS / OTHER_SETTINGS 菜单 */
 const FILTER_CYCLE: FilterMode[] = ["blacklist", "whitelist", "blacklist_first", "whitelist_first"];
 const MEDIA_TYPES = ["photo", "video", "document", "audio", "voice"] as const;
-const MEDIA_SIZES = [1, 5, 10, 20, 50, 100, 200];
+const MEDIA_SIZES = [1, 5, 10, 20, 30, 40, 50];
 const COMMON_EXTS = ["exe", "bat", "scr", "zip", "rar", "7z", "apk", "pdf", "txt", "mp4", "mp3", "jpg", "png"];
 
 export function settingsText(rule: Rule): string {

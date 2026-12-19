@@ -26,8 +26,10 @@ import type { Env, Rule } from "./types";
 const UA = "Mozilla/5.0 (compatible; TelegramForwarderPoll/1.0)";
 const MAX_POSTS_PER_SOURCE = 10;
 const CAPTION_LIMIT = 950;
-const DOWNLOAD_TIMEOUT_MS = 12000;
+const DOWNLOAD_TIMEOUT_MS = 30000;
 const MB = 1024 * 1024;
+/** 普通 Bot API 通过 multipart/form-data 上传文件的上限 */
+const TELEGRAM_UPLOAD_LIMIT_MB = 50;
 
 export interface PollSourceReport {
   chatId: string;
@@ -98,6 +100,106 @@ async function download(url: string, maxBytes: number): Promise<Uint8Array> {
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (bytes.byteLength > maxBytes) throw new Error("download exceeds limit");
     return bytes;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 借鉴 HX-CF-Drive：把远端文件流直接拼成 multipart 推给 Telegram，Worker 不缓冲整文件。
+ * 仅用于公开下载直链；超过普通 Bot API 上传上限时明确拒绝，不做猜测分片。
+ */
+async function sendDocumentStream(
+  env: Env,
+  url: string,
+  chatId: string,
+  caption: string,
+  filename: string,
+  maxBytes: number,
+): Promise<void> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS);
+  try {
+    const source = await fetch(url, {
+      signal: controller.signal,
+      headers: { "user-agent": UA },
+    });
+    if (!source.ok || !source.body) throw new Error(`download HTTP ${source.status}`);
+    const declared = Number(source.headers.get("content-length") ?? 0);
+    if (declared > maxBytes) throw new Error("declared size exceeds limit");
+
+    const boundary = `tf${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+    const encoder = new TextEncoder();
+    const head = encoder.encode(
+      `--${boundary}\r\n` +
+        `Content-Disposition: form-data; name="chat_id"\r\n\r\n${chatId}\r\n` +
+        `Content-Disposition: form-data; name="caption"\r\n\r\n${caption}\r\n` +
+        `Content-Disposition: form-data; name="disable_content_type_detection"\r\n\r\ntrue\r\n` +
+        `--${boundary}\r\n` +
+        `Content-Disposition: form-data; name="document"; filename="${filename.replace(/["\r\n]/g, "_")}"\r\n` +
+        `Content-Type: application/octet-stream\r\n\r\n`,
+    );
+    const tail = encoder.encode(`\r\n--${boundary}--\r\n`);
+
+    if (!declared || declared <= 0) {
+      // FixedLengthStream 需要精确长度；无 content-length 的源退回缓冲路径（仍受 50MB 限制）
+      const bytes = await download(url, maxBytes);
+      const form = new FormData();
+      form.append("chat_id", chatId);
+      form.append("caption", caption);
+      form.append("disable_content_type_detection", "true");
+      form.append("document", new Blob([bytes], { type: "application/octet-stream" }), filename);
+      const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, {
+        method: "POST",
+        body: form,
+      });
+      const text = await res.text();
+      let json: { ok: boolean; description?: string };
+      try {
+        json = JSON.parse(text);
+      } catch {
+        throw new Error(`sendDocument HTTP ${res.status}: ${text.slice(0, 120) || "empty response"}`);
+      }
+      if (!json.ok) throw new Error(`sendDocument: ${json.description ?? res.status}`);
+      return;
+    }
+
+    // 定长 multipart：head + 源文件字节 + tail，Worker 不缓冲整个文件
+    const total = head.byteLength + declared + tail.byteLength;
+    const { readable, writable } = new FixedLengthStream(total);
+    const writer = writable.getWriter();
+    const reader = source.body.getReader();
+    let received = 0;
+    const pump = (async () => {
+      await writer.write(head);
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        received += value?.byteLength ?? 0;
+        if (received > declared || received + head.byteLength + tail.byteLength > total) {
+          throw new Error("download exceeds declared size");
+        }
+        if (value) await writer.write(value);
+      }
+      if (received !== declared) throw new Error(`download size mismatch: ${received}/${declared}`);
+      await writer.write(tail);
+      await writer.close();
+    })();
+
+    const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, {
+      method: "POST",
+      headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
+      body: readable,
+    });
+    await pump;
+    const text = await res.text();
+    let json: { ok: boolean; description?: string };
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new Error(`sendDocument HTTP ${res.status}: ${text.slice(0, 120) || "empty response"}`);
+    }
+    if (!json.ok) throw new Error(`sendDocument: ${json.description ?? res.status}`);
   } finally {
     clearTimeout(timer);
   }
@@ -198,24 +300,19 @@ async function deliverPost(
   });
 
   let upload: Upload | undefined;
-  let mediaMethod: "sendPhoto" | "sendDocument" | "sendVideo" | null = null;
-  if (!mediaBlocked) {
-    const downloadUrl = doc ? pickDownloadUrl(post.links) : null;
-    if (downloadUrl && doc) {
-      try {
-        const bytes = await download(downloadUrl, Math.min(maxBytes, 20 * MB));
-        upload = {
-          field: "document",
-          bytes,
+  let mediaMethod: "sendPhoto" | "sendVideo" | null = null;
+  const downloadUrl = doc ? pickDownloadUrl(post.links) : null;
+  // 文档走流式 multipart，上限取「规则闸门」与 Bot API 50MB 的较小值。
+  const documentStream =
+    doc && downloadUrl && !mediaBlocked
+      ? {
+          url: downloadUrl,
           filename: doc.name,
-          mime: "application/octet-stream",
-        };
-        mediaMethod = "sendDocument";
-      } catch (error) {
-        console.warn("poll: document download failed, fallback to text", error);
-      }
-    }
-    if (!upload && post.videoUrl) {
+          maxBytes: Math.min(maxBytes, TELEGRAM_UPLOAD_LIMIT_MB * MB),
+        }
+      : null;
+  if (!mediaBlocked) {
+    if (!documentStream && post.videoUrl) {
       try {
         const bytes = await download(post.videoUrl, Math.min(maxBytes, 20 * MB));
         upload = { field: "video", bytes, filename: "video.mp4", mime: "video/mp4" };
@@ -240,7 +337,16 @@ async function deliverPost(
   const caption = captionOf(text, post);
   for (const target of rule.targets) {
     try {
-      if (upload && mediaMethod) {
+      if (documentStream) {
+        await sendDocumentStream(
+          env,
+          documentStream.url,
+          target,
+          caption,
+          documentStream.filename,
+          documentStream.maxBytes,
+        );
+      } else if (upload && mediaMethod) {
         await callBot(env, mediaMethod, { chat_id: target, caption }, upload);
       } else {
         await callBot(env, "sendMessage", {

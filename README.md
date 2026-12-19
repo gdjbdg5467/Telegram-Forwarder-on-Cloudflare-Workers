@@ -6,7 +6,7 @@
 
 > 按需求**移除了 RSS 订阅 / RSS 输出、多平台推送、AI 内容处理（翻译/总结/去重）**，只保留 Telegram 内部转发；AI 垃圾检测保留并改为使用 Cloudflare Workers AI。
 
-> ✅ **当前生产方案：Worker 预览页轮询**（Cron 每分钟抓取公开频道预览页），零权限、纯 Cloudflare、约 1 分钟延迟。源频道不需要加 Bot；文本/链接/图片/视频可完整转发，APK 仅在正文带公开下载直链时可重传，否则明确标注「附件未随转发」。详见下方「源频道零权限转发」章节。
+> ✅ **当前生产方案：Worker 预览页轮询**（Cron 每分钟抓取公开频道预览页），零权限、纯 Cloudflare、约 1 分钟延迟。源频道不需要加 Bot；文本/链接/图片/视频可完整转发，APK 在正文带公开下载直链时可重传至最高 50 MB（流式 multipart），否则明确标注「附件未随转发」。详见下方「源频道零权限转发」章节。
 
 > 💡 **要让源频道零权限 + APK 等文件完整直达**：见 [`relay/`](relay/README.md) —— 用 API_ID / API_HASH 登录用户账号（复刻原项目 Telethon 机制），服务端 `forward_messages` 直达，源频道不用加 Bot。
 >
@@ -67,7 +67,7 @@ BOT_TOKEN=你的BotToken ADMIN_UID=你的TelegramID npm run setup
 | 管理员 | `ADMIN_UID = <YOUR_TELEGRAM_ID>`（已绑定，`/claim` 自动失效） |
 | Webhook | 已注册 → `https://<worker-name>.<subdomain>.workers.dev/webhook`，`allowed_updates = message / channel_post / callback_query` |
 | Bot 命令菜单 | 已通过 `setMyCommands` 注册 54 条命令（含 `/diag`、`/poll`、`/sync`） |
-| 当前规则 | `#4 示例资源频道 → 示例目标频道`（源 `-1001234567891` @example_source）、`#5 示例模块更新频道 → 示例目标频道`（源 `-1001234567893`）、`#6 示例网盘资源频道 → Bot + 示例目标频道`（源 `-1001234567894` @example_cloud，目标 `<YOUR_TELEGRAM_ID>` + `<TARGET_CHANNEL_ID>`）。均为无关键词、20MB 媒体闸门、AI 检测开启 |
+| 当前规则 | `#4 示例资源频道 → 示例目标频道`（源 `-1001234567891` @example_source）、`#5 示例模块更新频道 → 示例目标频道`（源 `-1001234567893`）、`#6 示例网盘资源频道 → Bot + 示例目标频道`（源 `-1001234567894` @example_cloud，目标 `<YOUR_TELEGRAM_ID>` + `<TARGET_CHANNEL_ID>`）。均为无关键词、50MB 媒体闸门、AI 检测开启 |
 | 源频道权限 | **三个源频道 Bot 都不是成员**（`sendChatAction` 返回 `bot is not a member`），全部改走「公开预览页轮询」通道，无需给源频道加 Bot；详见下方「源频道零权限转发」 |
 | Cron / 轮询 | `triggers.crons = ["* * * * *"]` 每分钟抓取公开频道预览页；首次只建立基线不补发历史。`GET /poll?token=<BOT_SECRET>` 可手动同步，`?replay=1` 回退基线复测 |
 | 当前 Worker 版本 | `95abf0d4-6210-4ed1-973c-52d60e3c835f` |
@@ -120,16 +120,18 @@ BOT_TOKEN=你的BotToken ADMIN_UID=你的TelegramID npm run setup
 
 两条通道共用 `processed` 表去重：之后若给源频道加了 Bot，实时通道先命中，轮询自动跳过同一条消息，不会双发。
 
-**实测结果（2026-12-04 18:10 北京时间）**：
+**实测结果**：
 
 | 用例 | 结果 |
 |---|---|
-| `@example_source/37`（4.9 MB APK） | 自动转发到目标频道 `example_target/1199`，APK 从 GitHub Release 直链下载后 `sendDocument` 完整重传 ✅ |
-| `@example_modules/11891`（36.4 MB APK） | 被 20MB 闸门拦截，报告 `媒体被过滤: ... (36.4 MB)`，未投递 ✅ |
-| Cron 自动运行 | `processed` 里 `msg=38` 由 Cron 在手动调用之前写入；日志 `outcome: ok` / `exceptions: []` ✅ |
-| 上线后补投 | 三个源刚发的新帖一次性追上（11 条），去重后无重复 |
+| 小 APK（4.9 MB） | 自动转发到目标频道，从 GitHub Release 直链下载后 `sendDocument` 完整重传 ✅ |
+| 25.9 MB APK | 调大 `media.maxSizeMB` 后用定长流式 multipart 完整重传，目标频道收到真实 APK 文件 ✅ |
+| Cron 自动运行 | `processed` 由 Cron 在手动调用之前写入；日志 `outcome: ok` / `exceptions: []` ✅ |
+| 上线后补投 | 源频道刚发的新帖一次性追上，去重后无重复 |
 
-**能还原什么**：正文（换行、链接、Unicode 实体）、图片（预览页 `cdn*.telesco.pe` 直链下载后重传）、附件（正文中的 GitHub Release 等下载直链，受 20MB 闸门）、附件名与大小、原帖链接；关键词 / 正则 / 替换 / 扩展名 / 20MB / AI 检测全部复用同一套规则配置。
+**能还原什么**：正文（换行、链接、Unicode 实体）、图片（预览页 `cdn*.telesco.pe` 直链下载后重传）、视频（预览页带 token 的 `mp4` 直链）、附件（正文中的 GitHub Release 等公开下载直链，最高 50 MB）、附件名与大小、原帖链接；关键词 / 正则 / 替换 / 扩展名 / 大小闸门 / AI 检测全部复用同一套规则配置。
+
+**大文件说明（参考 HX-CF-Drive）**：Telegram 普通 Bot API 的 `multipart/form-data` 上传上限是 **50 MB**，`getFile` 下载上限是 **20 MB**，按 HTTP URL 发送文件限制更小（约 20 MB，且 `sendDocument` 通常只支持 PDF/ZIP）。HX-CF-Drive 用 19 MiB 分片 + 私有频道清单实现网盘式大文件存储，但这套机制**不能凭空拿到 Telegram 预览页里只显示文件名/大小的 APK 本体**。本项目借鉴它的「定长流式 multipart」写法：对正文里有公开下载直链的文档，Worker 用 `FixedLengthStream` 边下载边推给 Telegram，不缓冲整文件，上限为 50 MB。超过 50 MB 或没有公开直链的附件，仍只能标注「附件未随转发」；要完整保留这类消息，必须走实时 `copyMessage`（源频道加 Bot）或用户账号中继。
 
 **代价与边界**：约 1 分钟延迟；预览页只保留最近约 20 条，长时间停机可能漏消息；相册、投票、原生 inline 按钮、受保护内容无法还原。
 
@@ -140,7 +142,7 @@ BOT_TOKEN=你的BotToken ADMIN_UID=你的TelegramID npm run setup
 | 文本 / 链接 | ✅ | 完整保留 |
 | 图片 | ✅ | 预览页给 `cdn*.telesco.pe` 直链，下载后重新上传（上限 10 MB） |
 | 视频 | ✅ | 预览页给 `<video src="...mp4?token=...">` 直链，抓取后立刻使用（token 有时效）；受 20 MB 闸门约束 |
-| 文档 / APK | ⚠️ | 仅当正文带 `/releases/download/` 或 `.apk` 等真实下载直链时才能重传；否则明确标注「附件未随转发」，不会猜测下载错误文件 |
+| 文档 / APK | ⚠️ | 正文带 `/releases/download/` 或 `.apk` 等真实下载直链时可重传，最高 50 MB（定长流式 multipart）；否则明确标注「附件未随转发」，不会猜测下载错误文件 |
 | 语音 / 视频笔记 / 贴纸 / 相册 / 投票 / inline 按钮 | ❌ | 预览页不提供可下载内容 |
 
 预览页的 `document_wrap` 的 `href` 只指向帖子本身而非文件二进制，所以「只挂在 Telegram 消息上、正文没给下载地址」的附件（例如某些合辑频道的 APK）拿不到本体。此时消息里会明确写「📎 附件未随转发：文件名（大小）（无公开下载直链，点原帖获取）」，不会伪装成已转发的文件。要完整保留这类附件，请给源频道加 Bot 管理员走实时 `copyMessage` 通道。
@@ -205,7 +207,7 @@ BOT_TOKEN=你的BotToken ADMIN_UID=你的TelegramID npm run setup
 | 规则同步 | 开启后对当前规则的改动自动同步到选定规则（除启用状态与同步开关） |
 | 导入导出 | `/export_keyword` `/export_replace` 发送 .txt 文件；发送文件并在 caption 写 `/import_keyword` 等即导入 |
 | 媒体过滤 | 类型（photo/video/document/audio/voice…）、扩展名黑白名单、大小、超限提醒、放行文本 |
-| **20 MB 大小控制** | 统一识别媒体并判定大小，默认 20 MB，`MAX_SIZE_MB` 全局或按规则覆盖 |
+| **媒体大小控制** | 统一识别媒体并判定大小，默认 20 MB，`MAX_SIZE_MB` 全局或按规则覆盖；轮询通道的公开直链文档可按规则调到最高 50 MB（Bot API multipart 上限） |
 | **AI 垃圾信息检测** | 移植 telegram-watchdog：内置提示词、SPAM/CLEAN 判定、告警转发、自动白名单、手动信任管理 |
 | 管理员绑定 | 当前已固定 `ADMIN_UID=<YOUR_TELEGRAM_ID>`；留空时 `/claim <BOT_SECRET>` 自助绑定 |
 
@@ -482,13 +484,14 @@ curl "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook?url=https://<Worker域�
 
 > watchdog 原版通过回复转发消息来 `/trust`（依赖 `message_mappings` 表）。本实现是频道/群组转发，转发后原始发送者信息会被隐藏，因此改为直接按用户 ID 管理，语义等价且更可靠。
 
-## 媒体与 20 MB 控制逻辑
+## 媒体与大小控制逻辑
 
 1. 识别消息中的媒体类型：优先 `animation` → `video_note` → `photo` → `video` → `voice` → `audio` → `document` → `sticker`。
 2. 类型 / 扩展名黑白名单（扩展名只对 document 有效）。
 3. 大小判定：使用更新里携带的 `file_size`；若为 0 且开启 `strictSizeCheck`，调用 `getFile` 获取真实大小；超过 `maxSizeMB` 即视为拦截。
 4. 拦截后按 `oversizeAction` 处理：`drop` 整条丢弃；`textonly` 保留文字（用 `sendMessage` 单独发送）。
-5. 允许的媒体用 `copyMessage` 转发，保留原媒体、不重新上传，因此不受 50 MB 上传限制影响。
+5. 实时 Webhook 通道允许的媒体用 `copyMessage` 转发，保留原媒体、不重新上传，因此不受 50 MB 上传限制影响。
+6. 轮询通道的文档直链用 `FixedLengthStream` 边下载边 multipart 上传，最高 50 MB；图片 ≤10 MB，视频 ≤20 MB。无公开下载直链时只标注附件信息。
 
 ## 本地开发
 
@@ -500,13 +503,13 @@ npm run dev
 
 Webhook 必须是公网 HTTPS，本地可用 `cloudflared tunnel --url http://localhost:8787` 暴露后再 `setWebhook`。
 
-验证：`npm run check`（类型检查）、`npm run test`（69 项逻辑断言，含四类关键词、组合模式与反转语义、原项目字段别名、模板变量、媒体闸门、`parseMode` 纯文本保留、预览页解析 / 大小换算 / 下载直链、广告特征词变形匹配与误杀防护）、`npx wrangler deploy --dry-run`（构建）。
+验证：`npm run check`（类型检查）、`npm run test`（72 项逻辑断言，含四类关键词、组合模式与反转语义、原项目字段别名、模板变量、媒体闸门、`parseMode` 纯文本保留、预览页解析 / 大小换算 / 下载直链、广告特征词变形匹配与误杀防护、大文件 20–50 MB 边界）、`npx wrangler deploy --dry-run`（构建）。
 
 ## 已知限制
 
 - 公开频道无需 Bot 权限，可通过预览页轮询监听；私有频道 / 群组仍需 Bot 在源聊天中（或设为管理员）。
 - 预览页轮询约 1 分钟延迟，只覆盖公开频道最近约 20 条；相册、投票、原生按钮、受保护内容、无外链附件无法无损还原，会退化为「文本 + 附件名/大小 + 原帖链接」。
-- Bot API 的 `copyMessage` 只能改 caption，不能替换媒体本身；轮询通道的媒体是重新下载后上传，受 20MB 闸门与 Workers 请求时限约束。
+- Bot API 的 `copyMessage` 只能改 caption，不能替换媒体本身；轮询通道的媒体是重新下载后上传，受 `maxSizeMB` 闸门（公开直链文档最高 50 MB）与 Workers 请求时限约束。
 - 文件大小判定依赖 `file_size`；极端情况下 `getFile` 也可能拿不到大小，此时会放行（日志会记录）。
 - 正则与 AI 调用都在 Workers 请求时限内执行；AI 超时 15 秒后放行。
 - 已按需求移除 RSS 与多平台推送；保留每分钟一次的公开频道预览页轮询 Cron（非 RSS）。

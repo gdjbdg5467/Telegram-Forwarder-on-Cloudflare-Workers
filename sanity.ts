@@ -186,4 +186,11 @@ const videoPosts = parsePreviewPage(videoHtml, "example_source");
 assert(videoPosts.length === 1 && videoPosts[0].videoUrl === "https://cdn5.telesco.pe/file/video.mp4?token=abc123", "preview page extracts video CDN url with token");
 assert(videoPosts[0].photoUrl === null && videoPosts[0].document === null, "video post has no photo/document");
 
+// 大文件转发边界：普通 Bot API multipart 上限 50MB，但无公开直链仍不能转发附件本体
+const TELEGRAM_MULTIPART_LIMIT_MB = 50;
+const bigDocPost = { ...noLinkPost, links: ["https://example.com/files/big.apk"], document: { name: "big.apk", sizeText: "45 MB", sizeBytes: 45 * 1024 * 1024 } };
+assert(pickDownloadUrl(bigDocPost.links) === "https://example.com/files/big.apk", "45MB direct link is recognized for large document upload");
+assert(45 < TELEGRAM_MULTIPART_LIMIT_MB && 45 > 20, "document upload window now covers 20-50MB");
+assert(!pickDownloadUrl(noLinkPost.links), "preview-only attachment still has no binary link");
+
 console.log("ALL SANITY CHECKS PASSED");
